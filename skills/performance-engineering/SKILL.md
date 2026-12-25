@@ -1,96 +1,91 @@
 ---
 name: performance-engineering
-description: Measure, diagnose, and improve application performance using reproducible baselines, runtime profiling, targeted optimizations, and comparable before/after benchmarks. Use for slow API endpoints, sluggish UI interactions, expensive queries, high CPU or memory use, or throughput regressions. Not for diagnosing incorrect behavior without a performance symptom or verifying functional acceptance criteria alone.
+description: Investigate and improve a specific performance bottleneck using a reproducible workload, runtime evidence, and comparable before/after measurements. Use for slow API endpoints, database queries, sluggish UI interactions, high CPU or memory use, and throughput regressions. Not for incorrect behavior without a performance symptom or functional acceptance testing alone.
 ---
 
 # Performance Engineering
 
-Improve a concrete performance bottleneck without sacrificing correctness or hiding regressions. Prefer the project's existing benchmark and profiling tools; use the bundled HTTP helper when a local service has no suitable benchmark.
+Make a measurable performance improvement without sacrificing correctness. Diagnose first; optimize only when the evidence supports a change.
 
 ## Operating Rules
 
-- **Measure before editing.** Identify the workload, metric, and target (if one exists). Do not infer a performance gain from a code diff or a single timing sample.
-- **Use controlled, representative workloads.** Benchmark an isolated local service, preview, or test database with synthetic or approved non-sensitive data. Do not generate load against production, external services, shared customer databases, or endpoints with side effects. Check that the application under test will not send real emails, payments, or other external requests.
-- **Prove the bottleneck.** Use a profile, query plan, query count, network trace, or controlled experiment. Do not add caching, concurrency, indexes, or architectural complexity based only on intuition.
-- **Keep conditions comparable.** Hold the workload, dataset, build mode, runtime version, resources, concurrency, warm-up, and measurement procedure constant; record relevant differences. Separate cold-start and warm measurements. Repeat independent trials and report variation, not just the best run.
-- **Preserve behavior.** Keep response semantics, authorization, freshness, consistency, and error handling intact. Do not disable checks, reduce work, or change the benchmark to make a candidate look faster. Keep the change scoped and reversible.
-- **Be honest about evidence.** Report failures, timeouts, unavailable tools, and noisy or inconclusive results. Never claim production capacity from measurements in a shared sandbox.
+- **Measure before editing.** Define the workload, primary metric, target (if supplied), and guardrails. A code diff or one timing sample is not proof of improvement.
+- **Isolate the workload.** Use a local Replit project or connected sandbox, local test databases, and synthetic or approved non-sensitive data. Do not load-test production, public preview URLs, shared services, or endpoints that trigger real payments, emails, or other external side effects. Bound concurrency and duration; stop if the environment becomes unstable.
+- **Prove the bottleneck.** Do not introduce caching, indexes, concurrency, or architectural complexity without runtime evidence that addresses the measured symptom.
+- **Preserve behavior.** Keep output, authorization, freshness, consistency, and error handling intact. Measure resource costs and failures as well as speed.
+- **Report uncertainty.** Never infer production capacity from a shared sandbox, invent performance targets, or claim an improvement when the evidence is inconclusive.
 
 ## Workflow
 
-### 1. Define the Performance Contract
+### 1. Define the Workload and Success Criteria
 
-1. Read `AGENTS.md` / `replit.md` and inspect existing benchmark commands, tests, and the affected entry point.
-2. Identify the user-visible operation and primary metric: e.g., p95 API latency, interaction time, completed jobs per second, peak memory, or query count.
-3. Record the target or regression threshold, if supplied, and guardrail metrics (errors, throughput, memory, or correctness). If none is supplied, state that the goal is a reproducible improvement rather than inventing an SLA.
-4. Record representative inputs, dataset size, load/concurrency, and environment. Ask only about missing constraints that affect the workload, safety, or acceptance criteria.
+Read `AGENTS.md` / `replit.md` and inspect existing benchmark commands, tests, and the affected entry point. Identify:
+- The user-visible operation and representative inputs, dataset size, and concurrency.
+- The primary metric and applicable target: e.g., API p95 latency, interaction duration, successful jobs per second, or peak memory.
+- Guardrails: response correctness, error rate, and relevant resource use or latency/throughput tradeoffs.
+
+If no target is given, report whether there is a reproducible improvement rather than inventing an SLA. Ask only about unresolved constraints that affect safety or acceptance.
 
 ### 2. Establish a Reproducible Baseline
 
-1. Prefer existing project benchmarks. Start the application in the appropriate build mode with a local test dataset; record the current revision and exact setup/benchmark commands.
-2. Run a separate warm-up when measuring steady-state performance. Run at least three measurement trials where practical, with enough samples to support the selected percentile; use a larger sample for tail latency or label the estimate as noisy. Record each trial and the median and range across trials.
-3. For HTTP endpoints without a benchmark, resolve [scripts/benchmark_http.py](scripts/benchmark_http.py) relative to this skill directory. It measures full-response latency for read-only GET requests to loopback addresses, reports p50/p95/p99 latency for successful responses, success throughput, response status counts, and failures. It is a bounded, closed-loop smoke benchmark, not a production load or capacity tester. It opens a fresh connection per request and does not follow redirects.
+Start the application in the appropriate build mode using the local Replit dev server or sandbox and a test dataset. Use existing project benchmark tooling first. If none is available, choose the smallest suitable measurement method: bounded local HTTP requests for a smoke test, an available HTTP benchmark (e.g., autocannon or k6) for controlled load, browser performance tools for UI timing, or runtime-native profiling tools. Do not add a benchmark dependency to the application just to take a measurement.
 
-   ```bash
-   python3 <skill-dir>/scripts/benchmark_http.py http://127.0.0.1:3000/api/items \
-     --requests 200 --concurrency 4 --warmup 20 --timeout 5
-   ```
+Record the baseline revision, exact setup and commands, runtime/build mode, dataset, concurrency, sampling window, and available resource limits. Use separate warm-up and measurement phases for steady-state workloads; measure cold starts separately. Run at least three independent trials where practical. Record individual results, median and range across trials, sample count, and errors/timeouts. Use sufficient samples for tail percentiles or label them unreliable.
 
-   Use non-sensitive test inputs and an expected status code (default 200). Run the same command for each trial; save the JSON output if needed. Treat any failed warm-up, non-matching status, truncated/oversized response, or timed-out request as a failed trial. Check payload correctness separately with application tests; a matching status alone is not proof.
+### 3. Locate and Confirm the Bottleneck
 
-### 3. Locate and Prove the Bottleneck
+Rank plausible hypotheses and select the cheapest discriminating measurement:
 
-Select the cheapest profiling method that matches the symptom:
-
-| Symptom | Evidence to Collect |
+| Symptom | Evidence to collect |
 | --- | --- |
-| Slow API or external-call path | Request timing breakdown, trace spans, call counts, CPU vs I/O wait |
-| Slow database query | Query count, representative execution plan, scans, joins, rows processed |
-| CPU-bound code | Runtime CPU profile, hot functions, allocation or algorithmic cost |
-| High memory use | Peak RSS, heap/allocation profile, retained objects across repeated operations |
+| Slow API | Request-stage timings, trace spans, downstream call counts |
+| Slow database path | Query counts, query plans, rows processed, lock waits |
+| High CPU | Runtime CPU profile, hot functions, algorithmic cost |
+| High memory | Peak RSS, heap/allocation profiles, retained objects |
 | Slow UI | Browser performance trace, network waterfall, rendering and main-thread work |
-| Low throughput under concurrency | Queueing, resource saturation, contention, errors, and tail latency |
+| Low throughput | Queue growth, saturation, contention, errors and tail latency |
 
-Use tools already supported by the project/runtime. Run execution-capable query plans only against isolated, non-sensitive test data and verify that the query has no side effects. Capture profiling separately from timing if instrumentation changes the workload.
+Use existing tools supported by the project. Run execution-capable query plans only on isolated test data after verifying the query has no side effects. If instrumentation affects timing, profile separately from the benchmark and remove temporary instrumentation afterward.
 
-List plausible hypotheses and test them with direct evidence. Separate the confirmed bottleneck from unverified causes. Do not proceed with speculative changes if the bottleneck cannot be reproduced; report what is blocked and the next discriminating measurement.
+Distinguish observed facts from hypotheses. If the bottleneck cannot be reproduced or relevant evidence is unavailable, report the blocker and next discriminating measurement instead of applying a speculative fix.
 
-### 4. Make the Smallest Justified Change
+### 4. Apply the Smallest Justified Optimization
 
-1. Present the baseline, evidence, and proposed fix. For diagnosis-only requests, stop here; for authorized optimization, proceed with a scoped change.
-2. Add or update regression tests that protect behavior and, where appropriate, deterministic performance invariants such as query count. Avoid brittle wall-clock assertions in ordinary unit tests.
-3. Implement one targeted optimization at a time. Document tradeoffs such as memory growth, cache invalidation, locking, index write amplification, or resource cost.
-4. Run the relevant correctness, lint, and typecheck commands before claiming a performance win.
+Report the measured baseline, confirmed cause, proposed fix, and tradeoffs. Stop here for diagnosis-only requests; implement only when the user has authorized optimization.
+
+Make one targeted, reversible change at a time. Add or update tests to preserve behavior and, where useful, deterministic performance invariants such as query counts. Avoid brittle wall-clock assertions in ordinary unit tests. Run relevant tests, lint, and type checks.
 
 ### 5. Re-measure and Decide
 
-1. Repeat the exact baseline workload with the same conditions. Restart/reset the test state consistently before each independent trial. Where practical, alternate baseline and candidate runs to reduce time-dependent noise.
-2. Compare the primary metric and guardrails, including failure rate and resource use, across repeated trials. Do not compare success-only latency if the candidate drops more requests. Report trial-to-trial variation; if the difference is within noise, report it as inconclusive.
-3. Accept the change only if the measured improvement meets the agreed goal (if any), correctness checks pass, and tradeoffs are acceptable. Otherwise report the regression, inconclusive result, or remaining blocker and recommend the next action. Do not silently revert user changes.
+Repeat the same baseline workload, build mode, dataset, resource limits, warm-up, and measurement procedure. Reset test state consistently; alternate baseline and candidate trials where practical to reduce shared-sandbox noise. Record any differences that could affect comparability.
+
+Compare the primary metric, error rate, correctness, and relevant resource guardrails. Never compare successful-response latency alone if the candidate drops more requests. Report individual trials and variation, not just the best run. If results overlap normal variation or guardrails cannot be checked, qualify the conclusion.
+
+Accept the optimization only when the evidence supports it and correctness and guardrails pass; otherwise recommend revising or rolling back the optimization. Do not silently revert user changes.
 
 ## Output Format
 
 ```markdown
 ## Performance Report
-- **Scope / revisions:** <operation, baseline and candidate commit or diff>
-- **Workload & environment:** <dataset, build/runtime, resources, concurrency, warm-up>
-- **Target & guardrails:** <agreed metric/threshold or no target; correctness/error/resource limits>
+- **Operation / revisions:** <operation and baseline/candidate revision>
+- **Workload & environment:** <inputs, build, resources, concurrency, warm-up>
+- **Target & guardrails:** <metric, threshold if supplied, correctness/error/resource limits>
 - **Verdict:** Improved | Regressed | Inconclusive | Blocked
 
 ### Bottleneck
 - **Evidence:** <profile, trace, query plan/count, or controlled experiment>
-- **Cause:** <mechanism supported by that evidence>
-- **Change:** <targeted fix and tradeoffs>
+- **Confirmed cause:** <mechanism supported by evidence>
+- **Change & tradeoffs:** <targeted optimization and costs>
 
 ### Measurements
 | Metric | Baseline (median; range) | Candidate (median; range) | Change |
 | --- | --- | --- | --- |
-| <Primary metric> | ... | ... | ... |
-| Throughput / errors / resource guardrails | ... | ... | ... |
+| Primary metric | ... | ... | ... |
+| Error rate / resource guardrails | ... | ... | ... |
 
-- **Reproduction:** <setup commands, exact benchmark commands, trial values and sample counts>
-- **Correctness verification:** <commands and observed outcomes>
-- **Limitations / follow-ups:** <noise, unavailable measurements, rollout/rollback considerations>
+- **Reproduction:** <exact setup and benchmark commands, trial values, sample counts>
+- **Correctness:** <checks run and observed results>
+- **Limitations / next step:** <noise, unavailable checks, remaining risks>
 ```
 
-Keep the report evidence-based. If saving it locally, use `.scratch/performance/<slug>.md` only after confirming `.scratch/` is gitignored (offer to add it with user approval if missing). Present the report in chat or as an accessible file asset; note that scratch files do not survive sandbox resets. Do not publish or merge changes without the user's authorization.
+Present the report in chat or, if requested, as a file under gitignored `.scratch/` (scratch files do not survive sandbox resets). Do not publish or merge changes without the user's authorization.
