@@ -1,9 +1,9 @@
 # Replit Engineering Agent Skills
 
-A standalone collection of 19 customer-facing Agent Skills covering the software engineering lifecycle in Replit—from scoping tickets and aligning decisions to parallel implementation, runtime verification, visual walkthroughs, and merge-readiness audits.
+A standalone collection of 20 customer-facing Agent Skills covering the software engineering lifecycle in Replit—from scoping tickets and aligning decisions to parallel implementation, runtime verification, visual walkthroughs, and merge-readiness audits.
 
 Every skill is:
-- **Standalone:** Install all 19 skills or pick just one—no skill requires sibling skills to work.
+- **Standalone:** Install all 20 skills or pick just one—no skill requires sibling skills to work.
 - **Provider-neutral:** Works with GitHub, GitLab, or Bitbucket, and with Linear, Jira, GitHub Issues, GitLab Issues, or local Markdown fallbacks in `.scratch/`.
 - **Replit-native:** Designed for both standard Replit projects and connected sandboxes, using live previews, local test databases, subagents, and file presentation.
 - **Human-in-the-loop:** Pull requests open as drafts, external tickets require explicit preview approval before creation, and merge-readiness checks are strictly read-only.
@@ -34,6 +34,7 @@ Every skill is:
 | [`implement-ticket`](skills/implement-ticket/SKILL.md) | Execute a single scoped ticket end to end: read repo rules, build in small commits, verify locally, self-review, and open a draft PR. |
 | [`implement-parallel`](skills/implement-parallel/SKILL.md) | Partition independent tasks by file ownership, run isolated Replit subagents in separate git worktrees, integrate onto one branch, verify, and open a draft PR. |
 | [`diagnose-bug`](skills/diagnose-bug/SKILL.md) | Establish a reliable reproduction, test ranked hypotheses, and prove root cause with runtime evidence before editing production code. |
+| [`performance-engineering`](skills/performance-engineering/SKILL.md) | Establish a reproducible baseline, profile the bottleneck, make a targeted optimization, and verify before/after performance and correctness. |
 
 ### Test
 | Skill | Purpose |
